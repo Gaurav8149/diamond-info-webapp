@@ -362,6 +362,50 @@ async function findMediaByPrefix(prefix) {
   return results;
 }
 
+async function findAllFiles(prefix, allowedExtensions) {
+  const results = [];
+  const lowerPrefix = String(prefix || '').toLowerCase();
+
+  CONFIG.MEDIA_FOLDER_PATHS.forEach((folder, folderIndex) => {
+    const files = getLocalFiles(folder);
+    files.forEach((file) => {
+      const lowerName = file.toLowerCase();
+      if (!lowerName.startsWith(lowerPrefix)) return;
+
+      const ext = path.extname(file).slice(1).toLowerCase();
+      if (!allowedExtensions.includes(ext)) return;
+
+      results.push({
+        name: file,
+        url: `/media/${folderIndex}/${encodeURIComponent(file)}`
+      });
+    });
+  });
+
+  if (CONFIG.S3.enabled) {
+    try {
+      const allKeys = await getS3Keys();
+      for (const key of allKeys) {
+        const filename = path.basename(key);
+        const lowerName = filename.toLowerCase();
+        if (!lowerName.startsWith(lowerPrefix)) continue;
+
+        const ext = path.extname(filename).slice(1).toLowerCase();
+        if (!allowedExtensions.includes(ext)) continue;
+
+        results.push({
+          name: filename,
+          url: await s3FileUrl(key)
+        });
+      }
+    } catch (err) {
+      console.error('S3 parcel lookup failed:', err.message);
+    }
+  }
+
+  return results;
+}
+
 // Best-effort external video link lookup. If no DB is configured, or the
 // query fails, we just return an empty array (same graceful degradation
 // as the original Response<T> / try-catch pattern in StoneModel).
